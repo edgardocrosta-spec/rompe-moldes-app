@@ -6619,6 +6619,31 @@
       if (debtEl) debtEl.textContent = `Deuda Total: ${formatCurrency(data.totalDebt)}`;
       if (!summaryEl) return;
 
+      const schedWrap = document.getElementById('loan-editable-schedule-wrap');
+      const schedList = document.getElementById('loan-editable-schedule-list');
+      if (schedWrap && schedList) {
+        if (data.schedule && data.schedule.length > 0 && data.capital > 0) {
+          schedWrap.classList.remove('hidden');
+          schedList.innerHTML = data.schedule.map((slot, idx) => `
+            <div class="flex items-center justify-between gap-2 bg-zinc-900/90 border border-zinc-800 rounded-lg px-2 py-1">
+              <span class="text-[10px] text-zinc-300 truncate">${slot.monthKey} · Cuota ${idx + 1}/${data.schedule.length}</span>
+              <input type="number" step="any" inputmode="decimal" class="loan-editable-quota-input w-24 bg-zinc-950 border border-zinc-700 rounded-md px-2 py-0.5 text-right text-[11px] font-bold text-amber-300 outline-none focus:border-gold" data-idx="${idx}" value="${slot.amount}">
+            </div>
+          `).join('');
+          schedList.querySelectorAll('.loan-editable-quota-input').forEach(inp => {
+            inp.addEventListener('change', () => {
+              const allVals = Array.from(schedList.querySelectorAll('.loan-editable-quota-input')).map(el => parseFloat(el.value || '0') || 0);
+              customLoanScheduleEdits = allVals;
+              const newSum = allVals.reduce((a, b) => a + b, 0);
+              const dEl = document.getElementById('loan-preview-total-debt');
+              if (dEl) dEl.textContent = `Deuda Total: ${formatCurrency(newSum)}`;
+            });
+          });
+        } else {
+          schedWrap.classList.add('hidden');
+        }
+      }
+
       const destText = currentLoanDestination === 'bank' ? '🏦 Banco/Cuenta' : '💵 Efectivo Físico';
       if (data.capital <= 0) {
         summaryEl.innerHTML = 'Completá el <strong>Capital Recibido Hoy</strong> y las condiciones para previsualizar el disparo de los 5 flujos.';
@@ -7489,31 +7514,7 @@
       if (directPat && patSummary) {
         directPat.innerHTML = patSummary.innerHTML;
       }
-    
-      const schedWrap = document.getElementById('loan-editable-schedule-wrap');
-      const schedList = document.getElementById('loan-editable-schedule-list');
-      if (schedWrap && schedList) {
-        if (data.schedule && data.schedule.length > 0 && data.capital > 0) {
-          schedWrap.classList.remove('hidden');
-          schedList.innerHTML = data.schedule.map((slot, idx) => `
-            <div class="flex items-center justify-between gap-2 bg-zinc-900/90 border border-zinc-800 rounded-lg px-2 py-1">
-              <span class="text-[10px] text-zinc-300 truncate">${slot.monthKey} · Cuota ${idx + 1}/${data.schedule.length}</span>
-              <input type="number" step="any" inputmode="decimal" class="loan-editable-quota-input w-24 bg-zinc-950 border border-zinc-700 rounded-md px-2 py-0.5 text-right text-[11px] font-bold text-amber-300 outline-none focus:border-gold" data-idx="${idx}" value="${slot.amount}">
-            </div>
-          `).join('');
-          schedList.querySelectorAll('.loan-editable-quota-input').forEach(inp => {
-            inp.addEventListener('change', () => {
-              const allVals = Array.from(schedList.querySelectorAll('.loan-editable-quota-input')).map(el => parseFloat(el.value || '0') || 0);
-              customLoanScheduleEdits = allVals;
-              const newSum = allVals.reduce((a, b) => a + b, 0);
-              const dEl = document.getElementById('loan-preview-total-debt');
-              if (dEl) dEl.textContent = `Deuda Total: ${formatCurrency(newSum)}`;
-            });
-          });
-        } else {
-          schedWrap.classList.add('hidden');
-        }
-      }
+
     }
 
     // ==============================================
