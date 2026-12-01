@@ -601,6 +601,9 @@
           </div>
         </div>
 
+        <!-- Confrontación Lúcida ante Déficit Proyectado -->
+        <div id="budget-deficit-confrontation" class="hidden rounded-2xl p-3 bg-red-950/30 border border-red-500/40 space-y-1 text-[11px]"></div>
+
         <!-- Preahorro Rate Confirmation Card -->
         <div class="p-3 rounded-2xl bg-zinc-900/90 border border-gold/30 flex items-center justify-between text-xs">
           <div class="flex items-center space-x-2.5">
@@ -6143,6 +6146,34 @@
         }
       }
 
+      const confBox = document.getElementById('budget-deficit-confrontation');
+      if (confBox) {
+        const realPlanInc = (monthBudget.incomes || [])
+          .filter(inc => !inc.loanId && !(inc.id || '').startsWith('inc_ev_loan_'))
+          .reduce((s, inc) => s + Number(inc.budget || 0), 0);
+        const realProjMargin = realPlanInc - totals.totalBudget;
+
+        if (realProjMargin < 0) {
+          const prevK = getPrevMonthKey(activeMonthKey);
+          const prevExps = (state.expenses || []).filter(m => (m.date || '').startsWith(prevK));
+          const prevRealInc = prevExps.filter(m => m.type === 'income' && !m.loanId && !(m.categoryId || '').startsWith('inc_loan_')).reduce((s, m) => s + Number(m.amount || 0), 0);
+          const prevSpent = prevExps.filter(m => m.type === 'expense' && m.containerId !== 'pasivos').reduce((s, m) => s + Number(m.amount || 0), 0);
+          const prevFlow = prevRealInc - prevSpent;
+          const prevDeficitLine = (prevSpent > 0 && prevFlow < 0)
+            ? `<div class="text-amber-300">📉 ${formatMonthName(prevK)} también cerró con déficit operativo real de <strong>${formatCurrency(prevFlow)}</strong>.</div>`
+            : '';
+
+          confBox.classList.remove('hidden');
+          confBox.innerHTML = `
+            <div class="font-bold text-red-400">⚠️ Déficit operativo proyectado: ${formatCurrency(realProjMargin)}</div>
+            ${prevDeficitLine}
+            <div class="text-zinc-200 leading-snug">Si mantenés este nivel de gasto, <strong>¿cómo vas a financiar la diferencia o qué cajón vas a recortar hoy para no seguir aumentando tu pasivo?</strong></div>
+          `;
+        } else {
+          confBox.classList.add('hidden');
+        }
+      }
+
       if (statPreahorroRate) statPreahorroRate.textContent = `${totals.preahorroRate.toFixed(1)}%`;
       if (statPreahorroAmount) statPreahorroAmount.textContent = formatCurrency(totals.preahorroBudget);
 
@@ -7214,28 +7245,73 @@
         (c.items || []).forEach(it => { totalB += Number(it.budget || 0); });
       });
 
-      const totalS = state.expenses
-        .filter(e => (e.date || '').startsWith(targetMonth) && e.type !== 'income' && e.containerId !== 'pasivos')
+      const monthExps = state.expenses.filter(e => (e.date || '').startsWith(targetMonth));
+      const totalS = monthExps
+        .filter(e => e.type !== 'income' && e.containerId !== 'pasivos')
+        .reduce((s, e) => s + Number(e.amount || 0), 0);
+
+      const realIncomes = monthExps
+        .filter(e => e.type === 'income' && !e.loanId && !(e.categoryId || '').startsWith('inc_loan_'))
+        .reduce((s, e) => s + Number(e.amount || 0), 0);
+      const financingIncomes = monthExps
+        .filter(e => e.type === 'income' && (e.loanId || (e.categoryId || '').startsWith('inc_loan_')))
         .reduce((s, e) => s + Number(e.amount || 0), 0);
 
       const diff = totalB - totalS;
-      const isSurplus = diff >= 0;
+      const realFlow = realIncomes - totalS;
+      const isDisciplined = diff >= 0;
+      const isFlowPositive = realFlow >= 0;
+
+      let cardCls, titleColor, titleTxt, badgeTxt, bodyTxt;
+      if (isDisciplined && isFlowPositive) {
+        cardCls = 'border-emerald-500/30 bg-emerald-950/20';
+        titleColor = 'text-emerald-400';
+        titleTxt = '🟢 Soberanía Plena';
+        badgeTxt = `+${formatCurrency(realFlow)}`;
+        bodyTxt = `Gastaste ${formatCurrency(diff)} menos de lo presupuestado y tus ingresos reales (${formatCurrency(realIncomes)}) cubrieron el mes sin deuda nueva. El excedente operativo sí puede canalizarse a Preahorro o reserva.`;
+      } else if (isDisciplined && !isFlowPositive) {
+        cardCls = 'border-amber-500/40 bg-amber-950/20';
+        titleColor = 'text-amber-300';
+        titleTxt = '🟡 Contención con Déficit Real';
+        badgeTxt = formatCurrency(realFlow);
+        bodyTxt = `Bien por contener el gasto (${formatCurrency(diff)} debajo del presupuesto, evitaste mayor deuda). Pero tus ingresos reales (${formatCurrency(realIncomes)}) no cubrieron tus gastos (${formatCurrency(totalS)}): la diferencia se sostuvo con financiamiento o caja, por lo que no hay saldo genuino para ahorro.`;
+      } else if (!isDisciplined && isFlowPositive) {
+        cardCls = 'border-orange-500/40 bg-orange-950/20';
+        titleColor = 'text-orange-300';
+        titleTxt = '🟠 Exceso con Cobertura';
+        badgeTxt = formatCurrency(diff);
+        bodyTxt = `Superaste el presupuesto en ${formatCurrency(Math.abs(diff))}, aunque tus ingresos reales (${formatCurrency(realIncomes)}) alcanzaron para cubrir tus gastos del mes.`;
+      } else {
+        cardCls = 'border-red-500/40 bg-red-950/25';
+        titleColor = 'text-red-400';
+        titleTxt = '🔴 Doble Descalce (Desvío + Déficit)';
+        badgeTxt = formatCurrency(realFlow);
+        bodyTxt = `Confrontación lúcida: superaste el presupuesto en ${formatCurrency(Math.abs(diff))} y tus ingresos reales (${formatCurrency(realIncomes)}) no cubrieron tus gastos (${formatCurrency(totalS)}).`;
+      }
 
       const summary = document.getElementById('audit-result-summary');
       if (summary) {
-        summary.className = `rounded-2xl p-4 border ${isSurplus ? 'border-emerald-500/30 bg-emerald-950/20' : 'border-red-500/40 bg-red-950/25'} space-y-1`;
+        summary.className = `rounded-2xl p-4 border ${cardCls} space-y-2`;
         summary.innerHTML = `
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold ${isSurplus ? 'text-emerald-400' : 'text-red-400'} uppercase">
-              ${isSurplus ? '🌱 Superávit Soberano' : '⚡ Desvío Presupuestario'}
-            </span>
-            <span class="text-base font-extrabold ${isSurplus ? 'text-emerald-400' : 'text-red-400'}">
-              ${isSurplus ? '+' : ''}${formatCurrency(diff)}
-            </span>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold ${titleColor} uppercase">${titleTxt}</span>
+            <span class="text-base font-extrabold ${titleColor}">${badgeTxt}</span>
           </div>
-          <p class="text-[11px] text-zinc-300">
-            ${isSurplus ? 'Excelente: el excedente puede canalizarse a tu fondo de libertad o reserva.' : 'Confrontación lúcida: revisá qué partidas tuvieron descalce este mes.'}
-          </p>
+          <p class="text-[11px] text-zinc-200 leading-relaxed">${bodyTxt}</p>
+          <div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-zinc-800/80 text-center text-[10px]">
+            <div class="bg-zinc-900/70 rounded-xl p-1.5">
+              <div class="text-zinc-400">Vs. Presup.</div>
+              <div class="font-bold ${diff >= 0 ? 'text-emerald-400' : 'text-red-400'}">${diff >= 0 ? '+' : ''}${formatCurrency(diff)}</div>
+            </div>
+            <div class="bg-zinc-900/70 rounded-xl p-1.5">
+              <div class="text-zinc-400">Flujo Real</div>
+              <div class="font-bold ${realFlow >= 0 ? 'text-emerald-400' : 'text-red-400'}">${realFlow >= 0 ? '+' : ''}${formatCurrency(realFlow)}</div>
+            </div>
+            <div class="bg-zinc-900/70 rounded-xl p-1.5">
+              <div class="text-zinc-400">Financiam.</div>
+              <div class="font-bold text-amber-300">${formatCurrency(financingIncomes)}</div>
+            </div>
+          </div>
         `;
       }
 
