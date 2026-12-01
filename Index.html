@@ -791,6 +791,34 @@
         </div>
       </div>
 
+      <!-- Foto Inmutable de Cierre & Puente IA -->
+      <div class="glass-card rounded-3xl p-4 space-y-3 border border-gold/30">
+        <div class="flex items-center justify-between">
+          <div>
+            <span class="text-[10px] font-bold text-gold uppercase tracking-wider">Memoria Histórica & Análisis</span>
+            <h3 class="text-sm font-bold text-white">📸 Foto Inmutable del Cierre</h3>
+          </div>
+          <span id="snapshot-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-800 text-zinc-400 border border-zinc-700">Sin foto</span>
+        </div>
+
+        <div id="cierre-consistency-box" class="rounded-2xl p-3 bg-zinc-900/90 border border-zinc-800 space-y-1.5 text-[11px]">
+          <!-- Populated by JS -->
+        </div>
+
+        <div id="snapshot-summary-preview" class="hidden rounded-2xl p-3 bg-emerald-500/5 border border-emerald-500/30 space-y-1.5 text-[11px]">
+          <!-- Populated by JS when snapshot exists -->
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button id="btn-freeze-month-snapshot" type="button" class="py-2.5 px-3 bg-gradient-to-r from-gold to-gold-hover text-zinc-950 font-bold rounded-xl text-xs shadow-lg shadow-gold/15 hover:brightness-105 transition cursor-pointer">
+            📸 Congelar Foto de Cierre
+          </button>
+          <button id="btn-copy-snapshot-ai-prompt" type="button" class="py-2.5 px-3 bg-zinc-800 hover:bg-zinc-700 border border-gold/40 text-gold font-bold rounded-xl text-xs transition cursor-pointer">
+            📋 Copiar Cierre + Prompt IA
+          </button>
+        </div>
+      </div>
+
       <div class="space-y-2">
         <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400 px-1">Presupuestado vs. Real</span>
         <div id="audit-breakdown-cards" class="space-y-2">
@@ -972,6 +1000,20 @@
           <span>📖</span>
           <span class="text-[11px]">¿Cómo leer estos informes?</span>
         </button>
+      </div>
+
+      <!-- Visor de Fotos de Cierre Guardadas -->
+      <div id="informes-snapshot-card" class="glass-card rounded-2xl p-3 border border-gold/30 space-y-2 hidden">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center space-x-2">
+            <span>📸</span>
+            <span class="text-xs font-bold text-gold">Fotos de Cierre Guardadas</span>
+          </div>
+          <select id="select-informes-snapshot" class="bg-zinc-900 border border-zinc-700 text-xs text-zinc-100 rounded-xl px-2.5 py-1 focus:outline-none">
+            <option value="">Ver Mes en Vivo</option>
+          </select>
+        </div>
+        <div id="informes-snapshot-detail" class="hidden space-y-2 text-[11px] pt-1 border-t border-zinc-800"></div>
       </div>
 
       <!-- Selector de las 4 Sub-vistas de Informes -->
@@ -2117,7 +2159,7 @@
           <div class="space-y-1 pt-1">
             <label for="wizard-inflation-input" class="text-[11px] font-semibold text-zinc-200 block">Inflación / Ajuste de referencia (%):</label>
             <div class="flex items-center space-x-2">
-              <input type="number" step="any" inputmode="decimal" id="wizard-inflation-input" placeholder="Ej: 3.5" class="w-28 bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-right font-bold text-gold focus:outline-none focus:border-gold">
+              <input type="text" inputmode="decimal" id="wizard-inflation-input" placeholder="Ej: 3,5" class="w-28 bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-right font-bold text-gold focus:outline-none focus:border-gold">
               <span class="text-zinc-400 font-bold">%</span>
             </div>
           </div>
@@ -3125,6 +3167,17 @@
             });
           }
         });
+
+        // 6. Fusión de Fotos de Cierre (monthSnapshots) conservando el cierre más reciente por mes
+        const mergedSnaps = { ...(secondary.monthSnapshots || {}), ...(primary.monthSnapshots || {}) };
+        Object.keys(secondary.monthSnapshots || {}).forEach(mk => {
+          const sSnap = secondary.monthSnapshots[mk];
+          const pSnap = (primary.monthSnapshots || {})[mk];
+          if (!pSnap || Number(sSnap.closedAt || 0) > Number(pSnap.closedAt || 0)) {
+            mergedSnaps[mk] = sSnap;
+          }
+        });
+        primary.monthSnapshots = mergedSnaps;
 
         primary.lastModified = Math.max(localTs, remoteTs, Date.now());
         return primary;
@@ -5578,6 +5631,26 @@
       const activeMonthKey = getActiveBudgetMonth();
       const selectedCard = state.userCards.find(c => c.id === currentSelectedCardId) || { name: 'Tarjeta' };
 
+      if (currentMovementType === 'expense') {
+        const dupFound = (state.expenses || []).some(m =>
+          m.type === 'expense' &&
+          m.date === expenseDate &&
+          Math.abs(Number(m.amount || 0) - amount) < 0.01
+        );
+        const dupSig = `${expenseDate}|${amount.toFixed(2)}`;
+        if (dupFound && window._pendingDupMovSig !== dupSig) {
+          window._pendingDupMovSig = dupSig;
+          showToast(`⚠️ Ya existe un gasto el ${expenseDate} por ${formatCurrency(amount)}. Tocá Guardar otra vez para confirmar.`, '⚠️');
+          return;
+        }
+        window._pendingDupMovSig = null;
+      }
+
+      const isIncomeMov = currentMovementType === 'income';
+      const resolvedPayMethod = isIncomeMov ? (currentIncomeDestination === 'cash' ? 'cash_physical' : 'cash') : currentPaymentMethod;
+      const resolvedCardId = (!isIncomeMov && (currentPaymentMethod === 'card_single' || currentPaymentMethod === 'card_installments')) ? currentSelectedCardId : null;
+      const resolvedBillingMonth = (!isIncomeMov && (currentPaymentMethod === 'card_single' || currentPaymentMethod === 'card_installments')) ? determineCardPaymentMonth(selectedCard, expenseDate) : expenseDate.slice(0, 7);
+
       const newMovId = 'mov_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
       if (!state.appliedMovementIds) state.appliedMovementIds = [];
       state.appliedMovementIds.push(newMovId);
@@ -5590,9 +5663,9 @@
         containerId: selectedTargetCategory.containerId,
         categoryId: selectedTargetCategory.catId,
         categoryName: selectedTargetCategory.name,
-        paymentMethod: currentPaymentMethod,
-        cardId: (currentPaymentMethod === 'card_single' || currentPaymentMethod === 'card_installments') ? currentSelectedCardId : null,
-        billingMonth: (currentPaymentMethod === 'card_single' || currentPaymentMethod === 'card_installments') ? determineCardPaymentMonth(selectedCard, expenseDate) : expenseDate.slice(0, 7),
+        paymentMethod: resolvedPayMethod,
+        cardId: resolvedCardId,
+        billingMonth: resolvedBillingMonth,
         incomeDestination: currentIncomeDestination,
         loanId: selectedTargetCategory.loanId || null,
         liabilityItemId: selectedTargetCategory.liabilityItemId || null,
@@ -6801,6 +6874,7 @@
                 data-suggested="${l.suggestedAmount}">
                 💸 Pagar Cuota
               </button>
+              ${l.loanId ? `<button type="button" class="btn-edit-active-loan px-1.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-gold text-[10px] cursor-pointer" data-loan-id="${l.loanId}" data-liab-id="${l.liabilityItemId || ''}" title="Editar deuda viva (sincroniza con Patrimonio)">✏️</button>` : ''}
               ${l.loanId ? `<button type="button" class="btn-delete-active-loan p-1 text-zinc-500 hover:text-red-400 cursor-pointer" data-loan-id="${l.loanId}" title="Eliminar registro de préstamo">✕</button>` : ''}
             </div>
           </div>
@@ -6840,6 +6914,43 @@
           document.getElementById('modal-all-movements')?.classList.add('hidden');
           AudioService.playChime('tap');
           showToast(`Cuota precargada ($ ${keypadBuffer}) lista para registrar`, '💸');
+        });
+      });
+
+      listEl.querySelectorAll('.btn-edit-active-loan').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const loanId = btn.getAttribute('data-loan-id');
+          const loanObj = (state.activeLoans || []).find(x => x.id === loanId);
+          if (!loanObj) return;
+          openGenericModal({
+            title: `Editar Deuda Viva: ${loanObj.entityName}`,
+            subtitle: 'Actualiza el saldo en Préstamos Activos y en Patrimonio en espejo',
+            label: 'Saldo / Deuda Viva actual ($)',
+            value: Number(loanObj.remainingDebt || 0),
+            type: 'number',
+            onSave: (val) => {
+              const newAmt = parseFloat(String(val).replace(',', '.'));
+              if (isNaN(newAmt) || newAmt < 0) {
+                showToast('Ingresá un monto válido', '⚠️');
+                return;
+              }
+              loanObj.remainingDebt = newAmt;
+              loanObj.updatedAt = Date.now();
+              (state.patrimonio?.pasivosGroups || []).forEach(grp => {
+                (grp.items || []).forEach(it => {
+                  if (it.loanId === loanId || (loanObj.liabilityItemId && it.id === loanObj.liabilityItemId)) {
+                    it.amount = newAmt;
+                  }
+                });
+              });
+              StorageService.save(state);
+              renderActiveLoansList();
+              renderPatrimonio();
+              renderDashboard();
+              AudioService.playChime('success');
+              showToast('Deuda viva sincronizada en Préstamos y Patrimonio', '✅');
+            }
+          });
         });
       });
 
@@ -7168,6 +7279,7 @@
       const elTar = document.getElementById('arqueo-teorico-tarjetas');
       if (elLiq) elLiq.textContent = formatCurrency(liquidTeorico);
       if (elTar) elTar.textContent = formatCurrency(tarjetaTeorico);
+      renderCierreSnapshotUI(targetMonth);
     }
 
     function renderPatrimonio() {
@@ -7602,11 +7714,260 @@
       if (directRadar && radarList) {
         directRadar.innerHTML = radarList.innerHTML;
       }
+      renderInformesSnapshotSelector();
       const directPat = document.getElementById('direct-report-patrimonio-summary');
       if (directPat && patSummary) {
         directPat.innerHTML = patSummary.innerHTML;
       }
 
+    }
+
+    // ==============================================
+    // FOTO INMUTABLE DE CIERRE, CONSISTENCIA Y PUENTE IA
+    // ==============================================
+    function runMonthConsistencyCheck(monthKey) {
+      const alerts = [];
+      const exps = (state.expenses || []).filter(m => (m.date || '').startsWith(monthKey));
+
+      // 1. Posibles duplicados (misma fecha, tipo y monto exacto)
+      const seen = new Map();
+      exps.forEach(m => {
+        if (m.isAutoDebit) return;
+        const k = `${m.date}|${m.type}|${Number(m.amount || 0).toFixed(2)}`;
+        if (!seen.has(k)) seen.set(k, []);
+        seen.get(k).push(m);
+      });
+      seen.forEach((arr) => {
+        if (arr.length > 1) {
+          alerts.push({
+            level: 'warn',
+            text: `Posible carga repetida el ${arr[0].date} por ${formatCurrency(arr[0].amount)} (${arr.length} registros).`
+          });
+        }
+      });
+
+      // 2. Movimientos huérfanos en el presupuesto del mes
+      const budg = getBudgetForMonth(monthKey);
+      const cnts = (budg && budg.containers) || {};
+      exps.filter(m => m.type === 'expense' && m.containerId !== 'pasivos').forEach(m => {
+        const c = cnts[m.containerId];
+        if (!c || !(c.items || []).some(it => it.id === m.categoryId)) {
+          alerts.push({
+            level: 'error',
+            text: `Movimiento huérfano: "${m.categoryName}" (${formatCurrency(m.amount)}) no existe en el presupuesto de ${formatMonthName(monthKey)}.`
+          });
+        }
+      });
+
+      // 3. Desfasaje entre Préstamos Activos y Patrimonio
+      (state.activeLoans || []).forEach(l => {
+        let patItem = null;
+        (state.patrimonio?.pasivosGroups || []).forEach(g => {
+          (g.items || []).forEach(it => {
+            if (it.loanId === l.id || (l.liabilityItemId && it.id === l.liabilityItemId)) patItem = it;
+          });
+        });
+        if (patItem && Math.abs(Number(patItem.amount || 0) - Number(l.remainingDebt || 0)) > 1) {
+          alerts.push({
+            level: 'warn',
+            text: `Desfasaje en "${l.entityName}": Préstamos Activos marca ${formatCurrency(l.remainingDebt)} y Patrimonio marca ${formatCurrency(patItem.amount)}.`
+          });
+        }
+      });
+
+      return alerts;
+    }
+
+    function buildMonthSnapshotData(monthKey) {
+      const budg = getBudgetForMonth(monthKey);
+      const exps = (state.expenses || []).filter(m => (m.date || '').startsWith(monthKey));
+
+      let incomesReal = 0;
+      let incomesFinancing = 0;
+      exps.filter(m => m.type === 'income').forEach(m => {
+        if (m.loanId || (m.categoryId || '').startsWith('inc_loan_')) incomesFinancing += Number(m.amount || 0);
+        else incomesReal += Number(m.amount || 0);
+      });
+
+      const expensesLiving = exps.filter(m => m.type === 'expense' && m.containerId !== 'pasivos').reduce((s, m) => s + Number(m.amount || 0), 0);
+      const pasivosPaid = exps.filter(m => m.type === 'expense' && m.containerId === 'pasivos').reduce((s, m) => s + Number(m.amount || 0), 0);
+
+      const byMethod = { bank: 0, cash: 0, card: 0 };
+      exps.filter(m => m.type === 'expense').forEach(m => {
+        if (m.paymentMethod === 'cash_physical') byMethod.cash += Number(m.amount || 0);
+        else if (m.paymentMethod === 'card_single' || m.paymentMethod === 'card_installments') byMethod.card += Number(m.amount || 0);
+        else byMethod.bank += Number(m.amount || 0);
+      });
+
+      const containersSummary = Object.values(budg.containers || {}).map(cnt => {
+        const itemsSummary = (cnt.items || []).map(it => {
+          const actual = exps.filter(m => m.type === 'expense' && m.containerId === cnt.id && m.categoryId === it.id).reduce((s, m) => s + Number(m.amount || 0), 0);
+          return { id: it.id, name: it.name, budget: Number(it.budget || 0), actual, diff: actual - Number(it.budget || 0) };
+        });
+        const totalBudget = itemsSummary.reduce((s, i) => s + i.budget, 0);
+        const totalActual = itemsSummary.reduce((s, i) => s + i.actual, 0);
+        return { id: cnt.id, name: cnt.name, icon: cnt.icon || '📁', budget: totalBudget, actual: totalActual, diff: totalActual - totalBudget, items: itemsSummary };
+      });
+
+      let liquidTotal = 0, investTotal = 0, bienesTotal = 0;
+      (state.patrimonio?.activosGroups || []).forEach(g => {
+        const gSum = (g.items || []).reduce((s, i) => s + Number(i.amount || 0), 0);
+        if (g.isLiquid || g.id === 'liquidos') liquidTotal += gSum;
+        else if (g.id === 'inversiones') investTotal += gSum;
+        else bienesTotal += gSum;
+      });
+      let cardsDebt = 0, loansDebt = 0, taxesDebt = 0;
+      (state.patrimonio?.pasivosGroups || []).forEach(g => {
+        const gSum = (g.items || []).reduce((s, i) => s + Number(i.amount || 0), 0);
+        if (g.id === 'tarjetas') cardsDebt += gSum;
+        else if (g.id === 'prestamos') loansDebt += gSum;
+        else taxesDebt += gSum;
+      });
+
+      return {
+        monthKey,
+        closedAt: Date.now(),
+        incomesReal,
+        incomesFinancing,
+        incomesTotal: incomesReal + incomesFinancing,
+        expensesLiving,
+        pasivosPaid,
+        byMethod,
+        containers: containersSummary,
+        patrimonio: {
+          liquidTotal,
+          investTotal,
+          bienesTotal,
+          cardsDebt,
+          loansDebt,
+          taxesDebt,
+          netWorth: (liquidTotal + investTotal + bienesTotal) - (cardsDebt + loansDebt + taxesDebt)
+        },
+        consistencyAlerts: runMonthConsistencyCheck(monthKey)
+      };
+    }
+
+    function buildSnapshotAIPrompt(snap) {
+      const lines = [
+        `Actuá como mi mentor financiero práctico (metodología Rompe Moldes). Analizá este cierre mensual de ${formatMonthName(snap.monthKey)} y ayudame a tomar decisiones concretas para el mes siguiente:`,
+        ``,
+        `1) FLUJO DEL MES`,
+        `- Ingresos reales: ${formatCurrency(snap.incomesReal)}`,
+        `- Financiamiento / préstamos recibidos: ${formatCurrency(snap.incomesFinancing)}`,
+        `- Gastos de vida: ${formatCurrency(snap.expensesLiving)}`,
+        `- Pagos de tarjetas / pasivos: ${formatCurrency(snap.pasivosPaid)}`,
+        `- Resultado operativo real (Ingresos reales - Gastos de vida): ${formatCurrency(snap.incomesReal - snap.expensesLiving)}`,
+        `- Medios de pago usados: Banco ${formatCurrency(snap.byMethod.bank)} | Efectivo ${formatCurrency(snap.byMethod.cash)} | Tarjetas ${formatCurrency(snap.byMethod.card)}`,
+        ``,
+        `2) PRESUPUESTO VS EJECUTADO POR CAJÓN E ÍTEM`
+      ];
+      (snap.containers || []).forEach(c => {
+        const pct = c.budget > 0 ? Math.round((c.actual / c.budget) * 100) : 0;
+        lines.push(`* ${c.name}: Presup ${formatCurrency(c.budget)} | Real ${formatCurrency(c.actual)} (${pct}%) | Desvío ${formatCurrency(c.diff)}`);
+        (c.items || []).forEach(it => {
+          if (it.budget > 0 || it.actual > 0) {
+            lines.push(`  - ${it.name}: Presup ${formatCurrency(it.budget)} | Real ${formatCurrency(it.actual)}`);
+          }
+        });
+      });
+      lines.push(``);
+      lines.push(`3) PATRIMONIO AL CIERRE`);
+      lines.push(`- Activos Líquidos: ${formatCurrency(snap.patrimonio.liquidTotal)} | Inversiones: ${formatCurrency(snap.patrimonio.investTotal)}`);
+      lines.push(`- Deuda Tarjetas: ${formatCurrency(snap.patrimonio.cardsDebt)} | Préstamos: ${formatCurrency(snap.patrimonio.loansDebt)} | Impuestos/Otros: ${formatCurrency(snap.patrimonio.taxesDebt)}`);
+      if ((snap.consistencyAlerts || []).length > 0) {
+        lines.push(``);
+        lines.push(`4) ALERTAS DETECTADAS POR LA APP`);
+        snap.consistencyAlerts.forEach(a => lines.push(`- ${a.text}`));
+      }
+      lines.push(``);
+      lines.push(`Decime: (a) dónde estuvieron los desvíos reales vs gastos extraordinarios, (b) qué topes de presupuesto ajustarías para el próximo mes, (c) qué foco darle a caja/tarjetas/deudas.`);
+      return lines.join('\n');
+    }
+
+    function renderCierreSnapshotUI(monthKey) {
+      const consBox = document.getElementById('cierre-consistency-box');
+      const badge = document.getElementById('snapshot-status-badge');
+      const preview = document.getElementById('snapshot-summary-preview');
+      const btnFreeze = document.getElementById('btn-freeze-month-snapshot');
+      if (!consBox) return;
+
+      const alerts = runMonthConsistencyCheck(monthKey);
+      if (alerts.length === 0) {
+        consBox.innerHTML = `<div class="text-emerald-400 font-semibold">✅ Consistencia OK: sin duplicados, sin movimientos huérfanos y préstamos alineados.</div>`;
+      } else {
+        consBox.innerHTML = `
+          <div class="font-bold text-amber-300">⚠️ Chequeo de Consistencia (${alerts.length}):</div>
+          ${alerts.map(a => `<div class="${a.level === 'error' ? 'text-red-400' : 'text-amber-200'}">• ${a.text}</div>`).join('')}
+        `;
+      }
+
+      const snap = (state.monthSnapshots || {})[monthKey];
+      if (snap) {
+        const dt = new Date(snap.closedAt).toLocaleDateString('es-AR');
+        if (badge) {
+          badge.textContent = `📸 Cerrado (${dt})`;
+          badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+        }
+        if (btnFreeze) btnFreeze.textContent = '🔄 Actualizar Foto de Cierre';
+        if (preview) {
+          preview.classList.remove('hidden');
+          preview.innerHTML = `
+            <div class="font-bold text-emerald-300">Foto congelada de ${formatMonthName(monthKey)}:</div>
+            <div class="flex justify-between"><span>Ingresos Reales / Financ.:</span><strong>${formatCurrency(snap.incomesReal)} / ${formatCurrency(snap.incomesFinancing)}</strong></div>
+            <div class="flex justify-between"><span>Gastos de Vida / Pasivos Pagados:</span><strong>${formatCurrency(snap.expensesLiving)} / ${formatCurrency(snap.pasivosPaid)}</strong></div>
+            <div class="flex justify-between"><span>Liquidez / Deuda Tarjetas al cierre:</span><strong>${formatCurrency(snap.patrimonio.liquidTotal)} / ${formatCurrency(snap.patrimonio.cardsDebt)}</strong></div>
+          `;
+        }
+      } else {
+        if (badge) {
+          badge.textContent = 'Sin foto';
+          badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-800 text-zinc-400 border border-zinc-700';
+        }
+        if (btnFreeze) btnFreeze.textContent = '📸 Congelar Foto de Cierre';
+        if (preview) preview.classList.add('hidden');
+      }
+    }
+
+    function renderInformesSnapshotSelector() {
+      const card = document.getElementById('informes-snapshot-card');
+      const sel = document.getElementById('select-informes-snapshot');
+      const detail = document.getElementById('informes-snapshot-detail');
+      if (!card || !sel) return;
+
+      const keys = Object.keys(state.monthSnapshots || {}).sort().reverse();
+      if (keys.length === 0) {
+        card.classList.add('hidden');
+        return;
+      }
+      card.classList.remove('hidden');
+      const prevVal = sel.value;
+      sel.innerHTML = `<option value="">Ver Mes en Vivo</option>` + keys.map(k => `<option value="${k}">📸 ${formatMonthName(k)}</option>`).join('');
+      if (prevVal && keys.includes(prevVal)) sel.value = prevVal;
+
+      const selectedKey = sel.value;
+      if (!selectedKey || !state.monthSnapshots[selectedKey]) {
+        detail?.classList.add('hidden');
+        return;
+      }
+
+      const snap = state.monthSnapshots[selectedKey];
+      if (detail) {
+        detail.classList.remove('hidden');
+        detail.innerHTML = `
+          <div class="flex justify-between text-zinc-300"><span>Ingresos Reales vs Financiamiento:</span><strong>${formatCurrency(snap.incomesReal)} / ${formatCurrency(snap.incomesFinancing)}</strong></div>
+          <div class="flex justify-between text-zinc-300"><span>Gastos de Vida vs Pagos Pasivos:</span><strong>${formatCurrency(snap.expensesLiving)} / ${formatCurrency(snap.pasivosPaid)}</strong></div>
+          <div class="space-y-1 pt-1">
+            ${(snap.containers || []).map(c => `<div class="flex justify-between text-[10px]"><span>${c.icon} ${c.name}</span><span>Presup ${formatCurrency(c.budget)} · Real <strong class="${c.diff > 0 ? 'text-red-400' : 'text-emerald-400'}">${formatCurrency(c.actual)}</strong></span></div>`).join('')}
+          </div>
+          <button type="button" id="btn-copy-selected-snap-ai" class="w-full mt-1 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-gold/40 text-gold font-bold text-[11px] cursor-pointer">
+            📋 Copiar esta Foto + Prompt IA
+          </button>
+        `;
+        document.getElementById('btn-copy-selected-snap-ai')?.addEventListener('click', () => {
+          const promptTxt = buildSnapshotAIPrompt(snap);
+          navigator.clipboard?.writeText(promptTxt).then(() => showToast('Foto + Prompt copiado para pegar en tu IA', '📋'));
+        });
+      }
     }
 
     // ==============================================
@@ -8336,8 +8697,8 @@
       });
 
       document.getElementById('btn-wizard-start-guided')?.addEventListener('click', () => {
-        const raw = document.getElementById('wizard-inflation-input')?.value.trim();
-        if (raw === '' || raw === null || typeof raw === 'undefined') {
+        const raw = (document.getElementById('wizard-inflation-input')?.value || '').trim().replace(',', '.');
+        if (raw === '') {
           document.getElementById('wizard-inflation-reminder')?.classList.remove('hidden');
           AudioService.playChime('tap');
           return;
@@ -9281,15 +9642,65 @@
       });
 
       // Export / Import
-      document.getElementById('btn-export-json')?.addEventListener('click', () => {
-        const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(state, null, 2));
-        const dlAnchor = document.createElement('a');
+      document.getElementById('btn-freeze-month-snapshot')?.addEventListener('click', () => {
+        const mk = document.getElementById('select-audit-month')?.value || getActiveBudgetMonth();
+        const exists = !!(state.monthSnapshots && state.monthSnapshots[mk]);
+        if (exists && window._pendingFreezeConfirmMonth !== mk) {
+          window._pendingFreezeConfirmMonth = mk;
+          showToast(`Ya existe foto de ${formatMonthName(mk)}. Tocá Actualizar otra vez para sobrescribir.`, '🔄');
+          return;
+        }
+        window._pendingFreezeConfirmMonth = null;
+        if (!state.monthSnapshots) state.monthSnapshots = {};
+        state.monthSnapshots[mk] = buildMonthSnapshotData(mk);
+        StorageService.save(state);
+        renderCierreSnapshotUI(mk);
+        renderInformesSnapshotSelector();
+        AudioService.playChime('success');
+        showToast(`📸 Foto de cierre de ${formatMonthName(mk)} congelada`, '📸');
+      });
+
+      document.getElementById('btn-copy-snapshot-ai-prompt')?.addEventListener('click', async () => {
+        const mk = document.getElementById('select-audit-month')?.value || getActiveBudgetMonth();
+        const snap = (state.monthSnapshots && state.monthSnapshots[mk]) ? state.monthSnapshots[mk] : buildMonthSnapshotData(mk);
+        const promptTxt = buildSnapshotAIPrompt(snap);
+        try {
+          await navigator.clipboard.writeText(promptTxt);
+          showToast('📋 Cierre + Prompt copiado para pegar en tu IA', '📋');
+        } catch (e) {
+          showToast('No se pudo copiar automático; revisá permisos del portapapeles', '⚠️');
+        }
+      });
+
+      document.getElementById('select-informes-snapshot')?.addEventListener('change', renderInformesSnapshotSelector);
+
+      document.getElementById('btn-export-json')?.addEventListener('click', async () => {
         const dateStr = new Date().toISOString().split('T')[0];
-        dlAnchor.setAttribute('href', dataStr);
-        dlAnchor.setAttribute('download', `rompe-moldes-respaldo-${dateStr}.json`);
+        const filename = `rompe-moldes-respaldo-${dateStr}.json`;
+        const jsonStr = JSON.stringify(state, null, 2);
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+
+        try {
+          if (navigator.share && navigator.canShare) {
+            const file = new File([blob], filename, { type: 'application/json' });
+            if (navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: 'Respaldo Rompe Moldes' });
+              showToast('Respaldo compartido/guardado', '💾');
+              return;
+            }
+          }
+        } catch (shareErr) {
+          if (shareErr && shareErr.name === 'AbortError') return;
+        }
+
+        const blobUrl = URL.createObjectURL(blob);
+        const dlAnchor = document.createElement('a');
+        dlAnchor.href = blobUrl;
+        dlAnchor.download = filename;
         document.body.appendChild(dlAnchor);
         dlAnchor.click();
         dlAnchor.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
         showToast('Respaldo descargado', '💾');
       });
 
