@@ -2076,6 +2076,98 @@
   </div>
 
   <!-- ============================================== -->
+  <!-- MODAL: ASISTENTE INTELIGENTE DE COPIA / ARMADO DE PRESUPUESTO -->
+  <!-- ============================================== -->
+  <div id="modal-budget-copy-wizard" class="fixed inset-0 z-[100005] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 hidden">
+    <div class="glass-card w-full max-w-md rounded-3xl p-5 space-y-4 max-h-[88vh] overflow-y-auto no-scrollbar border border-gold/40 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+        <div class="flex items-center space-x-2">
+          <span class="text-xl">🧭</span>
+          <div>
+            <h3 class="font-bold text-white text-base">Armar Presupuesto del Mes</h3>
+            <p id="wizard-subtitle" class="text-[11px] text-zinc-400">Copiando estructura desde mes anterior</p>
+          </div>
+        </div>
+        <button id="btn-close-budget-wizard" type="button" class="text-zinc-400 hover:text-white p-1 text-sm cursor-pointer">✕</button>
+      </div>
+
+      <!-- Pantalla 0: Elección de Modo + Inflación -->
+      <div id="wizard-step-choice" class="space-y-3 text-xs">
+        <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-3 space-y-1 text-[11px] text-zinc-300">
+          <div><strong class="text-emerald-400">✓ Qué se copia:</strong> Ingresos regulares y todos tus cajones e ítems (incluidos cajones propios).</div>
+          <div><strong class="text-amber-300">✗ Qué NO se arrastra:</strong> Ingresos eventuales ni cuotas/resúmenes puntuales del mes pasado.</div>
+          <div><strong class="text-gold">🔒 Qué se respeta del mes nuevo:</strong> Cuotas de tarjetas/préstamos ya agendadas, eventuales futuros y débitos automáticos.</div>
+        </div>
+
+        <button id="btn-wizard-direct-copy" type="button" class="w-full p-3.5 rounded-2xl bg-zinc-800/90 hover:bg-zinc-700 border border-zinc-700 text-left transition cursor-pointer space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-white text-sm">⚡ Duplicado Directo (1 clic)</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-700 text-zinc-200 font-semibold">Rápido</span>
+          </div>
+          <p class="text-[11px] text-zinc-400">Copia tu estructura válida con los mismos montos del mes anterior, sin pisar cuotas proyectadas.</p>
+        </button>
+
+        <div class="p-3.5 rounded-2xl bg-gold/10 border border-gold/40 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-gold text-sm">🧭 Asistente Guiado Paso a Paso</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-gold/20 text-gold font-bold">Recomendado</span>
+          </div>
+          <p class="text-[11px] text-zinc-300">Recorre cajón por cajón e ítem por ítem comparando <strong>Presupuestado vs. Gastado real</strong> del mes anterior con ajuste por inflación.</p>
+
+          <div class="space-y-1 pt-1">
+            <label for="wizard-inflation-input" class="text-[11px] font-semibold text-zinc-200 block">Inflación / Ajuste de referencia (%):</label>
+            <div class="flex items-center space-x-2">
+              <input type="number" step="any" inputmode="decimal" id="wizard-inflation-input" placeholder="Ej: 3.5" class="w-28 bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-right font-bold text-gold focus:outline-none focus:border-gold">
+              <span class="text-zinc-400 font-bold">%</span>
+            </div>
+          </div>
+
+          <div id="wizard-inflation-reminder" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-xl p-2.5 space-y-2 text-[11px] text-amber-200">
+            <div>⚠️ <strong>No cargaste el % de inflación.</strong> Podés escribir un porcentaje arriba (ej. 3.5) o confirmar si querés avanzar con <strong>0%</strong>.</div>
+            <button id="btn-wizard-confirm-zero-inf" type="button" class="w-full py-1.5 rounded-lg bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/50 text-amber-100 font-bold text-[11px] cursor-pointer">
+              Continuar con 0% de ajuste
+            </button>
+          </div>
+
+          <button id="btn-wizard-start-guided" type="button" class="w-full py-2.5 bg-gradient-to-r from-gold to-gold-hover text-zinc-950 font-bold rounded-xl shadow-lg shadow-gold/20 hover:brightness-105 transition cursor-pointer">
+            Comenzar Asistente Guiado →
+          </button>
+        </div>
+      </div>
+
+      <!-- Pantalla 1..N: Paso por Cajón / Ítems -->
+      <div id="wizard-step-body" class="hidden space-y-3 text-xs">
+        <div class="flex items-center justify-between bg-zinc-900/80 border border-zinc-800 rounded-2xl px-3 py-2">
+          <div class="flex items-center space-x-2">
+            <span id="wizard-group-icon" class="text-lg">💰</span>
+            <div>
+              <div id="wizard-group-title" class="font-bold text-white text-sm">Ingresos Regulares</div>
+              <div id="wizard-progress-label" class="text-[10px] text-gold font-semibold">Paso 1 de 6</div>
+            </div>
+          </div>
+          <span id="wizard-inf-badge" class="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/30 text-[10px] font-bold text-gold">Infl: 0%</span>
+        </div>
+
+        <div id="wizard-items-container" class="space-y-2.5 max-h-[48vh] overflow-y-auto pr-1"></div>
+
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-zinc-800">
+          <button id="btn-wizard-prev" type="button" class="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold cursor-pointer">← Anterior</button>
+          <button id="btn-wizard-next" type="button" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-gold to-gold-hover text-zinc-950 font-bold shadow-lg shadow-gold/20 hover:brightness-105 transition cursor-pointer">Siguiente →</button>
+        </div>
+      </div>
+
+      <!-- Pantalla Final: Resumen y Confirmación -->
+      <div id="wizard-step-summary" class="hidden space-y-3 text-xs">
+        <div id="wizard-summary-content" class="space-y-2.5"></div>
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-zinc-800">
+          <button id="btn-wizard-summary-back" type="button" class="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold cursor-pointer">← Volver</button>
+          <button id="btn-wizard-confirm-save" type="button" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 text-zinc-950 font-extrabold shadow-lg shadow-emerald-500/20 hover:brightness-105 transition cursor-pointer">✅ Confirmar y Guardar Presupuesto</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
   <!-- MODAL: EDIT / ADD ITEM (GENÉRICO PULIDO CON FECHA Y TECLADO NUMÉRICO) -->
   <!-- ============================================== -->
   <div id="modal-generic-input" class="fixed inset-0 z-[100010] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 hidden">
@@ -7928,38 +8020,7 @@
         const currentBudget = getBudgetForMonth(currentKey);
         const nextBudget = getBudgetForMonth(nextKey);
 
-        const preservedItems = [];
-        if (nextBudget && nextBudget.containers && nextBudget.containers.fija) {
-          nextBudget.containers.fija.items.forEach(it => {
-            if (it.isAutoCardCommitment) preservedItems.push(it);
-          });
-        }
-
-        const preservedEventuals = [];
-        if (nextBudget && nextBudget.incomes) {
-          nextBudget.incomes.forEach(inc => {
-            if (inc.isEventual || inc.isSalaryDeduction) preservedEventuals.push(inc);
-          });
-        }
-        if (state.eventualIncomes) {
-          state.eventualIncomes
-            .filter(ev => ev.targetMonth === nextKey && !preservedEventuals.some(p => p.id === ev.id))
-            .forEach(ev => preservedEventuals.push(ev));
-        }
-
-        const cloned = JSON.parse(JSON.stringify(currentBudget));
-
-        if (cloned.incomes) {
-          cloned.incomes = cloned.incomes.filter(inc => !inc.isEventual && !inc.isSalaryDeduction);
-          if (preservedEventuals.length > 0) {
-            cloned.incomes.push(...preservedEventuals);
-          }
-        }
-
-        if (preservedItems.length > 0 && cloned.containers && cloned.containers.fija) {
-          cloned.containers.fija.items.push(...preservedItems);
-        }
-
+        const cloned = buildSmartCopiedBudget(currentKey, nextKey);
         state.budgetsByMonth[nextKey] = cloned;
         StorageService.save(state);
 
@@ -7971,18 +8032,368 @@
         showToast(`¡Presupuesto replicado para ${formatMonthName(nextKey)}!`, '📋');
       });
 
-      // Copiar Mes Anterior
-      document.getElementById('btn-copy-prev-budget')?.addEventListener('click', () => {
-        const currentKey = getActiveBudgetMonth();
-        const prevKey = getPrevMonthKey(currentKey);
-        const prevBudget = getBudgetForMonth(prevKey);
+      // Helper compartido: Copia inteligente preservando cajones propios, cuotas futuras y eventuales del mes destino
+      function buildSmartCopiedBudget(sourceKey, targetKey, customIncomeAmounts = null, customItemAmounts = null) {
+        const sourceBudget = getBudgetForMonth(sourceKey);
+        const targetBudget = getBudgetForMonth(targetKey);
 
-        state.budgetsByMonth[currentKey] = JSON.parse(JSON.stringify(prevBudget));
+        // 1. Preservar compromisos/cuotas ya agendadas en el mes destino por cada contenedor
+        const preservedItemsByCnt = {};
+        if (targetBudget && targetBudget.containers) {
+          Object.keys(targetBudget.containers).forEach(cntId => {
+            const items = targetBudget.containers[cntId]?.items || [];
+            const keep = items.filter(it => it.isAutoCardCommitment || it.loanId);
+            if (keep.length > 0) preservedItemsByCnt[cntId] = JSON.parse(JSON.stringify(keep));
+          });
+        }
+
+        // 2. Preservar ingresos eventuales / deducciones propios del mes destino
+        const preservedEventuals = [];
+        if (targetBudget && targetBudget.incomes) {
+          targetBudget.incomes.forEach(inc => {
+            if (inc.isEventual || inc.isSalaryDeduction) {
+              preservedEventuals.push(JSON.parse(JSON.stringify(inc)));
+            }
+          });
+        }
+        if (state.eventualIncomes) {
+          state.eventualIncomes
+            .filter(ev => ev.targetMonth === targetKey && !preservedEventuals.some(p => p.id === ev.id))
+            .forEach(ev => preservedEventuals.push(JSON.parse(JSON.stringify(ev))));
+        }
+
+        // 3. Clonar estructura regular del mes origen (todos los cajones, incluidos personalizados)
+        const cloned = JSON.parse(JSON.stringify(sourceBudget));
+        cloned.incomes = (cloned.incomes || [])
+          .filter(inc => !inc.isEventual && !inc.isSalaryDeduction && !inc.loanId)
+          .map(inc => {
+            if (customIncomeAmounts && Object.prototype.hasOwnProperty.call(customIncomeAmounts, inc.id)) {
+              inc.budget = Number(customIncomeAmounts[inc.id] || 0);
+            }
+            return inc;
+          });
+        if (preservedEventuals.length > 0) {
+          cloned.incomes.push(...preservedEventuals);
+        }
+
+        if (!cloned.containers) cloned.containers = {};
+        Object.keys(cloned.containers).forEach(cntId => {
+          const cnt = cloned.containers[cntId];
+          cnt.items = (cnt.items || [])
+            .filter(it => !it.isAutoCardCommitment && !it.loanId)
+            .map(it => {
+              if (customItemAmounts && Object.prototype.hasOwnProperty.call(customItemAmounts, it.id)) {
+                it.budget = Number(customItemAmounts[it.id] || 0);
+              }
+              return it;
+            });
+          if (preservedItemsByCnt[cntId]) {
+            preservedItemsByCnt[cntId].forEach(pItem => {
+              if (!cnt.items.some(existing => existing.id === pItem.id)) {
+                cnt.items.push(pItem);
+              }
+            });
+          }
+        });
+
+        // Por si existieran cuotas agendadas en algún contenedor que no estaba en origen
+        Object.keys(preservedItemsByCnt).forEach(cntId => {
+          if (!cloned.containers[cntId] && targetBudget.containers && targetBudget.containers[cntId]) {
+            const baseCnt = JSON.parse(JSON.stringify(targetBudget.containers[cntId]));
+            baseCnt.items = preservedItemsByCnt[cntId];
+            cloned.containers[cntId] = baseCnt;
+          }
+        });
+
+        return cloned;
+      }
+
+      // Asistente de Copia Inteligente / Presupuesto Guiado
+      let budgetWizardState = null;
+
+      function getActualAmountInMonth(monthKey, type, containerId, categoryId) {
+        return (state.expenses || []).reduce((sum, m) => {
+          if (m.type !== type) return sum;
+          if (!(m.date || '').startsWith(monthKey)) return sum;
+          if (type === 'expense' && m.containerId !== containerId) return sum;
+          if (m.categoryId !== categoryId) return sum;
+          return sum + Number(m.amount || 0);
+        }, 0);
+      }
+
+      function openBudgetCopyWizard() {
+        const targetKey = getActiveBudgetMonth();
+        const prevKey = getPrevMonthKey(targetKey);
+        const modal = document.getElementById('modal-budget-copy-wizard');
+        if (!modal) return;
+
+        document.getElementById('wizard-subtitle').textContent = `${formatMonthName(targetKey)} ← desde ${formatMonthName(prevKey)}`;
+        document.getElementById('wizard-step-choice')?.classList.remove('hidden');
+        document.getElementById('wizard-step-body')?.classList.add('hidden');
+        document.getElementById('wizard-step-summary')?.classList.add('hidden');
+        document.getElementById('wizard-inflation-reminder')?.classList.add('hidden');
+        const infInp = document.getElementById('wizard-inflation-input');
+        if (infInp) infInp.value = '';
+
+        budgetWizardState = {
+          prevKey,
+          targetKey,
+          inflationPct: 0,
+          stepIndex: 0,
+          steps: [],
+          incomeValues: {},
+          itemValues: {}
+        };
+        modal.classList.remove('hidden');
+      }
+
+      function startGuidedBudgetWizard(infPct) {
+        if (!budgetWizardState) return;
+        const { prevKey } = budgetWizardState;
+        const prevBudget = getBudgetForMonth(prevKey);
+        const factor = 1 + (infPct / 100);
+        budgetWizardState.inflationPct = infPct;
+
+        const steps = [];
+        const regIncomes = (prevBudget.incomes || []).filter(inc => !inc.isEventual && !inc.isSalaryDeduction && !inc.loanId);
+        if (regIncomes.length > 0) {
+          regIncomes.forEach(inc => {
+            const prevB = Number(inc.budget || 0);
+            budgetWizardState.incomeValues[inc.id] = Math.round(prevB * factor);
+          });
+          steps.push({ kind: 'incomes', title: 'Ingresos Regulares', icon: '💰', items: regIncomes });
+        }
+
+        const containers = prevBudget.containers || {};
+        Object.keys(containers).forEach(cntId => {
+          const cnt = containers[cntId];
+          const regItems = (cnt.items || []).filter(it => !it.isAutoCardCommitment && !it.loanId);
+          if (regItems.length > 0) {
+            regItems.forEach(it => {
+              const prevB = Number(it.budget || 0);
+              const actual = getActualAmountInMonth(prevKey, 'expense', cntId, it.id);
+              const baseVal = actual > 0 ? actual : prevB;
+              budgetWizardState.itemValues[it.id] = Math.round(baseVal * factor);
+            });
+            steps.push({ kind: 'container', cntId, title: cnt.name, icon: cnt.icon || '📁', items: regItems });
+          }
+        });
+
+        budgetWizardState.steps = steps;
+        budgetWizardState.stepIndex = 0;
+
+        document.getElementById('wizard-step-choice')?.classList.add('hidden');
+        document.getElementById('wizard-step-summary')?.classList.add('hidden');
+        document.getElementById('wizard-step-body')?.classList.remove('hidden');
+        renderWizardStep();
+      }
+
+      function renderWizardStep() {
+        if (!budgetWizardState) return;
+        const { prevKey, steps, stepIndex, inflationPct } = budgetWizardState;
+        const step = steps[stepIndex];
+        if (!step) {
+          renderWizardSummary();
+          return;
+        }
+
+        const factor = 1 + (inflationPct / 100);
+        document.getElementById('wizard-group-icon').textContent = step.icon;
+        document.getElementById('wizard-group-title').textContent = step.title;
+        document.getElementById('wizard-progress-label').textContent = `Paso ${stepIndex + 1} de ${steps.length}`;
+        document.getElementById('wizard-inf-badge').textContent = `Infl: ${inflationPct}%`;
+
+        const containerEl = document.getElementById('wizard-items-container');
+        if (!containerEl) return;
+
+        containerEl.innerHTML = step.items.map(it => {
+          const isInc = step.kind === 'incomes';
+          const prevB = Number(it.budget || 0);
+          const actual = isInc
+            ? getActualAmountInMonth(prevKey, 'income', 'income', it.id)
+            : getActualAmountInMonth(prevKey, 'expense', step.cntId, it.id);
+          const suggestedFromActual = Math.round(actual * factor);
+          const suggestedFromBudget = Math.round(prevB * factor);
+          const currentVal = isInc ? budgetWizardState.incomeValues[it.id] : budgetWizardState.itemValues[it.id];
+
+          return `
+            <div class="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-3 space-y-2">
+              <div class="font-bold text-zinc-100 text-xs">${it.name}</div>
+              <div class="flex items-center justify-between text-[10px] text-zinc-400">
+                <span>Presup. ant.: <strong class="text-zinc-200">${formatCurrency(prevB)}</strong></span>
+                <span>${isInc ? 'Cobrado real:' : 'Gastado real:'} <strong class="${actual > prevB && !isInc ? 'text-red-400' : 'text-emerald-400'}">${formatCurrency(actual)}</strong></span>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${actual > 0 ? `<button type="button" class="btn-wizard-quick-val px-2 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/40 text-gold text-[10px] font-semibold cursor-pointer" data-id="${it.id}" data-kind="${step.kind}" data-val="${suggestedFromActual}">Usar ${isInc ? 'Cobrado' : 'Gastado'} + ${inflationPct}% (${formatCurrency(suggestedFromActual)})</button>` : ''}
+                <button type="button" class="btn-wizard-quick-val px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-[10px] font-semibold cursor-pointer" data-id="${it.id}" data-kind="${step.kind}" data-val="${suggestedFromBudget}">Usar Presup. + ${inflationPct}% (${formatCurrency(suggestedFromBudget)})</button>
+              </div>
+              <div class="flex items-center space-x-2">
+                <span class="text-[11px] text-zinc-400">Nuevo valor:</span>
+                <input type="number" step="any" inputmode="decimal" class="wizard-item-input flex-1 bg-zinc-950 border border-zinc-700 rounded-xl px-2.5 py-1.5 text-right font-bold text-white text-xs focus:outline-none focus:border-gold" data-id="${it.id}" data-kind="${step.kind}" value="${currentVal}">
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        containerEl.querySelectorAll('.wizard-item-input').forEach(inp => {
+          inp.addEventListener('input', () => {
+            const id = inp.getAttribute('data-id');
+            const kind = inp.getAttribute('data-kind');
+            const val = parseFloat(inp.value || '0') || 0;
+            if (kind === 'incomes') budgetWizardState.incomeValues[id] = val;
+            else budgetWizardState.itemValues[id] = val;
+          });
+        });
+
+        containerEl.querySelectorAll('.btn-wizard-quick-val').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-id');
+            const kind = btn.getAttribute('data-kind');
+            const val = Number(btn.getAttribute('data-val') || 0);
+            if (kind === 'incomes') budgetWizardState.incomeValues[id] = val;
+            else budgetWizardState.itemValues[id] = val;
+            const targetInp = containerEl.querySelector(`.wizard-item-input[data-id="${id}"]`);
+            if (targetInp) targetInp.value = val;
+          });
+        });
+
+        const nextBtn = document.getElementById('btn-wizard-next');
+        if (nextBtn) {
+          nextBtn.textContent = stepIndex === steps.length - 1 ? 'Ver Resumen Final →' : 'Siguiente →';
+        }
+      }
+
+      function renderWizardSummary() {
+        if (!budgetWizardState) return;
+        const { prevKey, targetKey, incomeValues, itemValues } = budgetWizardState;
+        const preview = buildSmartCopiedBudget(prevKey, targetKey, incomeValues, itemValues);
+
+        const regIncTotal = (preview.incomes || []).filter(i => !i.isEventual && !i.isSalaryDeduction).reduce((s, i) => s + Number(i.budget || 0), 0);
+        const evIncs = (preview.incomes || []).filter(i => i.isEventual || i.isSalaryDeduction);
+        const evIncTotal = evIncs.reduce((s, i) => s + Number(i.budget || 0), 0);
+
+        let regExpTotal = 0;
+        const commitments = [];
+        Object.values(preview.containers || {}).forEach(cnt => {
+          (cnt.items || []).forEach(it => {
+            if (it.isAutoCardCommitment || it.loanId) {
+              commitments.push(it);
+            } else {
+              regExpTotal += Number(it.budget || 0);
+            }
+          });
+        });
+        const commitTotal = commitments.reduce((s, c) => s + Number(c.budget || 0), 0);
+        const totalIn = regIncTotal + evIncTotal;
+        const totalOut = regExpTotal + commitTotal;
+        const margin = totalIn - totalOut;
+
+        const sumEl = document.getElementById('wizard-summary-content');
+        if (sumEl) {
+          sumEl.innerHTML = `
+            <div class="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-3 space-y-1.5">
+              <div class="font-bold text-white text-xs border-b border-zinc-800 pb-1">Resumen para ${formatMonthName(targetKey)}</div>
+              <div class="flex justify-between"><span>Ingresos Regulares:</span><strong class="text-emerald-400">${formatCurrency(regIncTotal)}</strong></div>
+              ${evIncs.length > 0 ? `<div class="flex justify-between"><span>Ingresos Eventuales preservados (${evIncs.length}):</span><strong class="text-emerald-300">${formatCurrency(evIncTotal)}</strong></div>` : ''}
+              <div class="flex justify-between"><span>Presupuesto en Cajones:</span><strong class="text-zinc-200">${formatCurrency(regExpTotal)}</strong></div>
+              ${commitments.length > 0 ? `<div class="flex justify-between"><span>Cuotas/Compromisos agendados (${commitments.length}):</span><strong class="text-amber-300">${formatCurrency(commitTotal)}</strong></div>` : ''}
+              <div class="flex justify-between border-t border-zinc-800 pt-1.5 text-sm">
+                <span class="font-bold text-zinc-200">Margen Libre Proyectado:</span>
+                <strong class="${margin >= 0 ? 'text-gold' : 'text-red-400'}">${formatCurrency(margin)}</strong>
+              </div>
+            </div>
+            ${commitments.length > 0 ? `
+              <div class="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-2.5 space-y-1 text-[10px] text-amber-200">
+                <div class="font-bold">🔒 Cuotas y compromisos respetados en ${formatMonthName(targetKey)}:</div>
+                ${commitments.map(c => `<div>• ${c.name}: <strong>${formatCurrency(c.budget)}</strong></div>`).join('')}
+              </div>
+            ` : ''}
+            <div class="text-[10px] text-zinc-400 px-1">
+              🔄 Tus <strong>${(state.recurringDebits || []).length} débitos automáticos</strong> activos quedan vinculados a sus respectivos cajones.
+            </div>
+          `;
+        }
+
+        document.getElementById('wizard-step-body')?.classList.add('hidden');
+        document.getElementById('wizard-step-summary')?.classList.remove('hidden');
+      }
+
+      document.getElementById('btn-copy-prev-budget')?.addEventListener('click', openBudgetCopyWizard);
+      document.getElementById('btn-close-budget-wizard')?.addEventListener('click', () => {
+        document.getElementById('modal-budget-copy-wizard')?.classList.add('hidden');
+      });
+
+      document.getElementById('btn-wizard-direct-copy')?.addEventListener('click', () => {
+        if (!budgetWizardState) return;
+        const { prevKey, targetKey } = budgetWizardState;
+        state.budgetsByMonth[targetKey] = buildSmartCopiedBudget(prevKey, targetKey);
         StorageService.save(state);
         renderActiveBudget();
         renderDashboard();
-        AudioService.playChime('tap');
-        showToast(`¡Copiado el presupuesto de ${formatMonthName(prevKey)}!`, '🔄');
+        document.getElementById('modal-budget-copy-wizard')?.classList.add('hidden');
+        AudioService.playChime('success');
+        showToast(`¡Estructura copiada de ${formatMonthName(prevKey)} respetando cuotas!`, '🔄');
+      });
+
+      document.getElementById('btn-wizard-start-guided')?.addEventListener('click', () => {
+        const raw = document.getElementById('wizard-inflation-input')?.value.trim();
+        if (raw === '' || raw === null || typeof raw === 'undefined') {
+          document.getElementById('wizard-inflation-reminder')?.classList.remove('hidden');
+          AudioService.playChime('tap');
+          return;
+        }
+        const pct = parseFloat(raw);
+        if (isNaN(pct)) {
+          document.getElementById('wizard-inflation-reminder')?.classList.remove('hidden');
+          return;
+        }
+        startGuidedBudgetWizard(pct);
+      });
+
+      document.getElementById('btn-wizard-confirm-zero-inf')?.addEventListener('click', () => {
+        const inp = document.getElementById('wizard-inflation-input');
+        if (inp) inp.value = '0';
+        startGuidedBudgetWizard(0);
+      });
+
+      document.getElementById('btn-wizard-prev')?.addEventListener('click', () => {
+        if (!budgetWizardState) return;
+        if (budgetWizardState.stepIndex > 0) {
+          budgetWizardState.stepIndex--;
+          renderWizardStep();
+        } else {
+          document.getElementById('wizard-step-body')?.classList.add('hidden');
+          document.getElementById('wizard-step-choice')?.classList.remove('hidden');
+        }
+      });
+
+      document.getElementById('btn-wizard-next')?.addEventListener('click', () => {
+        if (!budgetWizardState) return;
+        if (budgetWizardState.stepIndex < budgetWizardState.steps.length - 1) {
+          budgetWizardState.stepIndex++;
+          renderWizardStep();
+        } else {
+          renderWizardSummary();
+        }
+      });
+
+      document.getElementById('btn-wizard-summary-back')?.addEventListener('click', () => {
+        if (!budgetWizardState) return;
+        document.getElementById('wizard-step-summary')?.classList.add('hidden');
+        document.getElementById('wizard-step-body')?.classList.remove('hidden');
+        renderWizardStep();
+      });
+
+      document.getElementById('btn-wizard-confirm-save')?.addEventListener('click', () => {
+        if (!budgetWizardState) return;
+        const { prevKey, targetKey, incomeValues, itemValues } = budgetWizardState;
+        state.budgetsByMonth[targetKey] = buildSmartCopiedBudget(prevKey, targetKey, incomeValues, itemValues);
+        StorageService.save(state);
+        renderActiveBudget();
+        renderDashboard();
+        document.getElementById('modal-budget-copy-wizard')?.classList.add('hidden');
+        AudioService.playChime('success');
+        showToast(`¡Presupuesto de ${formatMonthName(targetKey)} guardado!`, '✅');
       });
 
       // Nuevo Contenedor Maestro
