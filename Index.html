@@ -1638,6 +1638,60 @@
   </div>
 
   <!-- ============================================== -->
+  <!-- MODAL: AMPLIACIÓN DE PRÉSTAMO EXISTENTE (MÓDULO F) -->
+  <!-- ============================================== -->
+  <div id="modal-expand-loan" class="fixed inset-0 z-[100025] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 hidden">
+    <div class="glass-card w-full max-w-md rounded-3xl p-5 space-y-3.5 border border-gold/40 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+        <div class="flex items-center space-x-2">
+          <span class="text-xl">➕</span>
+          <div>
+            <h3 id="expand-loan-title" class="font-bold text-white text-base">Ampliar Préstamo</h3>
+            <p id="expand-loan-current-debt" class="text-[11px] text-amber-300">Deuda viva actual: $0</p>
+          </div>
+        </div>
+        <button id="btn-close-expand-loan" type="button" class="text-zinc-400 hover:text-white p-1 text-sm cursor-pointer">✕</button>
+      </div>
+
+      <div class="space-y-2.5 text-xs">
+        <div class="space-y-1">
+          <label class="text-zinc-300 font-semibold">Monto adicional recibido ($):</label>
+          <input type="text" inputmode="decimal" id="expand-loan-capital" placeholder="Ej: 1000000" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-2.5 text-zinc-100 font-bold focus:outline-none focus:border-gold">
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div class="space-y-1">
+            <label class="text-zinc-300 font-semibold">¿Dónde ingresó?</label>
+            <select id="expand-loan-dest" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-2.5 text-zinc-100 focus:outline-none focus:border-gold">
+              <option value="bank">🏦 Banco / Cuenta</option>
+              <option value="cash">💵 Efectivo Físico</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="text-zinc-300 font-semibold">Fecha del ingreso:</label>
+            <input type="date" id="expand-loan-date" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-2.5 text-zinc-100 focus:outline-none focus:border-gold">
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <label class="text-zinc-300 font-semibold">Deuda a sumar al saldo ($):</label>
+          <input type="text" inputmode="decimal" id="expand-loan-debt-add" placeholder="Igual al monto recibido si es sin interés" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-2.5 text-zinc-100 font-bold focus:outline-none focus:border-gold">
+          <p class="text-[10px] text-zinc-400">Se suma al mismo préstamo en Préstamos Activos y Patrimonio sin crear uno nuevo.</p>
+        </div>
+
+        <div class="space-y-1">
+          <label class="text-zinc-300 font-semibold">Nota (opcional):</label>
+          <input type="text" id="expand-loan-note" placeholder="Ej: Ampliación diciembre" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-2.5 text-zinc-100 focus:outline-none focus:border-gold">
+        </div>
+
+        <button id="btn-confirm-expand-loan" type="button" class="w-full py-3 bg-gradient-to-r from-gold to-gold-hover text-zinc-950 font-extrabold rounded-xl shadow-lg shadow-gold/20 hover:brightness-105 transition cursor-pointer">
+          ⚡ Registrar Ampliación en el Mismo Préstamo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
   <!-- MODAL: AJUSTES & RESPALDO (CON TEXTO DIRECTO)  -->
   <!-- ============================================== -->
   <div id="modal-settings" class="fixed inset-0 z-[100000] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
@@ -3048,6 +3102,24 @@
               }
             }
           }
+          if (mov.isLoanExpansion && mov.loanId) {
+            const debtDelta = Number(mov.debtAdded ?? amount);
+            if (targetState.activeLoans) {
+              const lObj = targetState.activeLoans.find(l => l.id === mov.loanId);
+              if (lObj) {
+                lObj.capitalReceived = Math.max(0, Number(lObj.capitalReceived || 0) - amount);
+                lObj.totalDebt = Math.max(0, Number(lObj.totalDebt || 0) - debtDelta);
+                lObj.remainingDebt = Math.max(0, Number(lObj.remainingDebt || 0) - debtDelta);
+              }
+            }
+            (targetState.patrimonio?.pasivosGroups || []).forEach(grp => {
+              (grp.items || []).forEach(it => {
+                if (it.loanId === mov.loanId || it.id === ('liab_' + mov.loanId)) {
+                  it.amount = Math.max(0, Number(it.amount || 0) - debtDelta);
+                }
+              });
+            });
+          }
         }
       },
 
@@ -3126,6 +3198,24 @@
                 cortoGrp.items[0].amount = Math.round((Number(cortoGrp.items[0].amount || 0) - amount) * 100) / 100;
               }
             }
+          }
+          if (mov.isLoanExpansion && mov.loanId) {
+            const debtDelta = Number(mov.debtAdded ?? amount);
+            if (targetState.activeLoans) {
+              const lObj = targetState.activeLoans.find(l => l.id === mov.loanId);
+              if (lObj) {
+                lObj.capitalReceived = Number(lObj.capitalReceived || 0) + amount;
+                lObj.totalDebt = Number(lObj.totalDebt || 0) + debtDelta;
+                lObj.remainingDebt = Number(lObj.remainingDebt || 0) + debtDelta;
+              }
+            }
+            (targetState.patrimonio?.pasivosGroups || []).forEach(grp => {
+              (grp.items || []).forEach(it => {
+                if (it.loanId === mov.loanId || it.id === ('liab_' + mov.loanId)) {
+                  it.amount = Number(it.amount || 0) + debtDelta;
+                }
+              });
+            });
           }
         }
       },
@@ -5121,24 +5211,55 @@
           }
         }
 
-        // Si era ingreso de préstamo, revertir también el pasivo en Patrimonio y activeLoans
+        // Si era ingreso de préstamo (o ampliación de préstamo existente), revertir el pasivo en Patrimonio y activeLoans
         const linkedLoanId = resolveLoanIdFromMovement(exp);
         if (linkedLoanId) {
-          if (state.activeLoans) {
-            state.activeLoans = state.activeLoans.filter(l => l.id !== linkedLoanId);
+          if (exp.isLoanExpansion) {
+            const debtDelta = Number(exp.debtAdded ?? amount);
+            if (state.activeLoans) {
+              const lObj = state.activeLoans.find(l => l.id === linkedLoanId);
+              if (lObj) {
+                lObj.capitalReceived = Math.max(0, Number(lObj.capitalReceived || 0) - amount);
+                lObj.totalDebt = Math.max(0, Number(lObj.totalDebt || 0) - debtDelta);
+                lObj.remainingDebt = Math.max(0, Number(lObj.remainingDebt || 0) - debtDelta);
+                if (lObj.modality === 'personas' || Number(lObj.totalInstallments || 0) <= 1) {
+                  lObj.baseQuota = lObj.remainingDebt;
+                }
+              }
+            }
+            (state.patrimonio.pasivosGroups || []).forEach(grp => {
+              (grp.items || []).forEach(it => {
+                if (it.loanId === linkedLoanId || it.id === ('liab_' + linkedLoanId)) {
+                  it.amount = Math.max(0, Number(it.amount || 0) - debtDelta);
+                }
+              });
+            });
+          } else {
+            if (state.activeLoans) {
+              state.activeLoans = state.activeLoans.filter(l => l.id !== linkedLoanId);
+            }
+            (state.patrimonio.pasivosGroups || []).forEach(grp => {
+              grp.items = (grp.items || []).filter(it => it.loanId !== linkedLoanId && it.id !== ('liab_' + linkedLoanId));
+            });
           }
-          (state.patrimonio.pasivosGroups || []).forEach(grp => {
-            grp.items = (grp.items || []).filter(it => it.loanId !== linkedLoanId && it.id !== ('liab_' + linkedLoanId));
-          });
         }
 
         // Si era un ingreso eventual de préstamo o extraordinario, removerlo del presupuesto
         const mKey = (exp.date || '').slice(0, 7);
-        if (mKey && state.budgetsByMonth && state.budgetsByMonth[mKey] && state.budgetsByMonth[mKey].incomes) {
-          state.budgetsByMonth[mKey].incomes = state.budgetsByMonth[mKey].incomes.filter(i => i.id !== exp.categoryId && i.id !== ('inc_ev_' + exp.id) && (!linkedLoanId || i.loanId !== linkedLoanId));
-        }
-        if (state.eventualIncomes) {
-          state.eventualIncomes = state.eventualIncomes.filter(ev => ev.id !== exp.categoryId && ev.id !== ('inc_ev_' + exp.id) && (!linkedLoanId || ev.loanId !== linkedLoanId));
+        if (exp.isLoanExpansion) {
+          if (mKey && state.budgetsByMonth && state.budgetsByMonth[mKey] && state.budgetsByMonth[mKey].incomes && exp.eventualIncomeId) {
+            state.budgetsByMonth[mKey].incomes = state.budgetsByMonth[mKey].incomes.filter(i => i.id !== exp.eventualIncomeId);
+          }
+          if (state.eventualIncomes && exp.eventualIncomeId) {
+            state.eventualIncomes = state.eventualIncomes.filter(ev => ev.id !== exp.eventualIncomeId);
+          }
+        } else {
+          if (mKey && state.budgetsByMonth && state.budgetsByMonth[mKey] && state.budgetsByMonth[mKey].incomes) {
+            state.budgetsByMonth[mKey].incomes = state.budgetsByMonth[mKey].incomes.filter(i => i.id !== exp.categoryId && i.id !== ('inc_ev_' + exp.id) && (!linkedLoanId || i.loanId !== linkedLoanId));
+          }
+          if (state.eventualIncomes) {
+            state.eventualIncomes = state.eventualIncomes.filter(ev => ev.id !== exp.categoryId && ev.id !== ('inc_ev_' + exp.id) && (!linkedLoanId || ev.loanId !== linkedLoanId));
+          }
         }
       }
     }
@@ -5279,6 +5400,9 @@
           }
 
           if (linkedLoanId) {
+            if (exp.isLoanExpansion) {
+              exp.debtAdded = Math.max(0, Number(exp.debtAdded ?? exp.amount ?? 0) + diffAmount);
+            }
             if (state.activeLoans) {
               const loanObj = state.activeLoans.find(l => l.id === linkedLoanId);
               if (loanObj) {
@@ -5304,11 +5428,17 @@
         const oldMonth = (oldDate || '').slice(0, 7);
         const newMonth = (newDate || oldDate || '').slice(0, 7);
         const matchIds = new Set([exp.categoryId]);
-        if (linkedLoanId) matchIds.add('inc_ev_' + linkedLoanId);
+        if (linkedLoanId && !exp.isLoanExpansion) matchIds.add('inc_ev_' + linkedLoanId);
+        const matchesEventual = (ev) => {
+          if (exp.isLoanExpansion && exp.eventualIncomeId) {
+            return ev.id === exp.eventualIncomeId;
+          }
+          return matchIds.has(ev.id) || (linkedLoanId && ev.loanId === linkedLoanId && !ev.isLoanExpansion);
+        };
 
         let movedItem = null;
         if (oldMonth && state.budgetsByMonth && state.budgetsByMonth[oldMonth] && state.budgetsByMonth[oldMonth].incomes) {
-          const idx = state.budgetsByMonth[oldMonth].incomes.findIndex(i => matchIds.has(i.id) || (linkedLoanId && i.loanId === linkedLoanId));
+          const idx = state.budgetsByMonth[oldMonth].incomes.findIndex(matchesEventual);
           if (idx >= 0) {
             const targetInc = state.budgetsByMonth[oldMonth].incomes[idx];
             if (targetInc.isEventual) {
@@ -5330,7 +5460,7 @@
 
         if (state.eventualIncomes) {
           state.eventualIncomes.forEach(ev => {
-            if (matchIds.has(ev.id) || (linkedLoanId && ev.loanId === linkedLoanId)) {
+            if (matchesEventual(ev)) {
               ev.budget = Math.max(0, Number(ev.budget || 0) + diffAmount);
               if (newMonth) ev.targetMonth = newMonth;
               ev.updatedAt = Date.now();
@@ -7095,6 +7225,7 @@
                 data-suggested="${l.suggestedAmount}">
                 💸 Pagar Cuota
               </button>
+              ${l.loanId ? `<button type="button" class="btn-expand-active-loan px-2 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-[10px] cursor-pointer" data-loan-id="${l.loanId}" title="Ampliar este mismo préstamo con nuevo ingreso de dinero">➕ Ampliar</button>` : ''}
               ${l.loanId ? `<button type="button" class="btn-edit-active-loan px-1.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-gold text-[10px] cursor-pointer" data-loan-id="${l.loanId}" data-liab-id="${l.liabilityItemId || ''}" title="Editar deuda viva (sincroniza con Patrimonio)">✏️</button>` : ''}
               ${l.loanId ? `<button type="button" class="btn-delete-active-loan p-1 text-zinc-500 hover:text-red-400 cursor-pointer" data-loan-id="${l.loanId}" title="Eliminar registro de préstamo">✕</button>` : ''}
             </div>
@@ -7135,6 +7266,13 @@
           document.getElementById('modal-all-movements')?.classList.add('hidden');
           AudioService.playChime('tap');
           showToast(`Cuota precargada ($ ${keypadBuffer}) lista para registrar`, '💸');
+        });
+      });
+
+      listEl.querySelectorAll('.btn-expand-active-loan').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const loanId = btn.getAttribute('data-loan-id');
+          if (loanId && typeof openExpandLoanModal === 'function') openExpandLoanModal(loanId);
         });
       });
 
@@ -7214,6 +7352,145 @@
           showToast('Préstamo eliminado', '🗑️');
         });
       });
+    }
+
+    let activeExpandLoanId = null;
+    let expandDebtManualOverride = false;
+
+    function openExpandLoanModal(loanId) {
+      const loanObj = (state.activeLoans || []).find(x => x.id === loanId);
+      if (!loanObj) return;
+      activeExpandLoanId = loanId;
+      expandDebtManualOverride = false;
+
+      document.getElementById('expand-loan-title').textContent = `Ampliar: ${loanObj.entityName}`;
+      document.getElementById('expand-loan-current-debt').textContent = `Deuda viva actual: ${formatCurrency(loanObj.remainingDebt)}`;
+      document.getElementById('expand-loan-capital').value = '';
+      document.getElementById('expand-loan-debt-add').value = '';
+      document.getElementById('expand-loan-dest').value = 'bank';
+      document.getElementById('expand-loan-date').value = new Date().toISOString().split('T')[0];
+      document.getElementById('expand-loan-note').value = '';
+      document.getElementById('modal-expand-loan')?.classList.remove('hidden');
+      setTimeout(() => document.getElementById('expand-loan-capital')?.focus(), 50);
+    }
+
+    function executeLoanExpansion() {
+      const loanObj = (state.activeLoans || []).find(x => x.id === activeExpandLoanId);
+      if (!loanObj) return;
+
+      const capRaw = (document.getElementById('expand-loan-capital')?.value || '').trim().replace(',', '.');
+      const capitalAdded = parseFloat(capRaw);
+      if (isNaN(capitalAdded) || capitalAdded <= 0) {
+        showToast('Ingresá un monto recibido mayor a 0', '⚠️');
+        return;
+      }
+
+      const debtRaw = (document.getElementById('expand-loan-debt-add')?.value || '').trim().replace(',', '.');
+      const debtAdded = debtRaw === '' ? capitalAdded : parseFloat(debtRaw);
+      if (isNaN(debtAdded) || debtAdded < 0) {
+        showToast('Ingresá un monto de deuda válido', '⚠️');
+        return;
+      }
+
+      const dest = document.getElementById('expand-loan-dest')?.value || 'bank';
+      const dateStr = document.getElementById('expand-loan-date')?.value || new Date().toISOString().split('T')[0];
+      const note = (document.getElementById('expand-loan-note')?.value || '').trim();
+      const monthKey = dateStr.slice(0, 7);
+
+      // 1. Sumar capital recibido a Activos Líquidos (Banco o Efectivo)
+      const liqGrp = (state.patrimonio?.activosGroups || []).find(g => g.isLiquid || g.id === 'liquidos');
+      if (liqGrp && liqGrp.items.length > 0) {
+        if (dest === 'cash') {
+          const ef = liqGrp.items.find(i => i.name.toLowerCase().includes('efectivo')) || liqGrp.items[0];
+          ef.amount = Number(ef.amount || 0) + capitalAdded;
+        } else {
+          liqGrp.items[0].amount = Number(liqGrp.items[0].amount || 0) + capitalAdded;
+        }
+      }
+
+      // 2. Actualizar el MISMO préstamo en activeLoans y en Patrimonio -> Préstamos
+      loanObj.capitalReceived = Number(loanObj.capitalReceived || 0) + capitalAdded;
+      loanObj.totalDebt = Number(loanObj.totalDebt || 0) + debtAdded;
+      loanObj.remainingDebt = Number(loanObj.remainingDebt || 0) + debtAdded;
+      if (loanObj.modality === 'personas' || Number(loanObj.totalInstallments || 0) <= 1) {
+        loanObj.baseQuota = loanObj.remainingDebt;
+      }
+      loanObj.updatedAt = Date.now();
+
+      (state.patrimonio?.pasivosGroups || []).forEach(grp => {
+        (grp.items || []).forEach(it => {
+          if (it.loanId === loanObj.id || (loanObj.liabilityItemId && it.id === loanObj.liabilityItemId)) {
+            it.amount = Number(it.amount || 0) + debtAdded;
+          }
+        });
+      });
+
+      // 3. Registrar ingreso eventual en el presupuesto del mes elegido
+      const evId = `inc_ev_amp_${loanObj.id}_${Date.now()}`;
+      const mBudg = getBudgetForMonth(monthKey);
+      if (mBudg) {
+        if (!mBudg.incomes) mBudg.incomes = [];
+        mBudg.incomes.push({
+          id: evId,
+          name: `⚡ Ampliación: ${loanObj.entityName}`,
+          budget: capitalAdded,
+          targetMonth: monthKey,
+          isEventual: true,
+          loanId: loanObj.id,
+          isLoanExpansion: true
+        });
+      }
+      if (!state.eventualIncomes) state.eventualIncomes = [];
+      state.eventualIncomes.push({
+        id: evId,
+        name: `⚡ Ampliación: ${loanObj.entityName}`,
+        budget: capitalAdded,
+        targetMonth: monthKey,
+        isEventual: true,
+        loanId: loanObj.id,
+        isLoanExpansion: true
+      });
+
+      // 4. Registrar movimiento de ingreso en Historial
+      const movId = 'mov_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      if (!state.appliedMovementIds) state.appliedMovementIds = [];
+      state.appliedMovementIds.push(movId);
+
+      state.expenses.push({
+        id: movId,
+        type: 'income',
+        date: dateStr,
+        amount: capitalAdded,
+        debtAdded: debtAdded,
+        containerId: 'income',
+        categoryId: 'inc_loan_' + loanObj.id,
+        categoryName: `⚡ Ampliación Financiamiento: ${loanObj.entityName}`,
+        paymentMethod: dest === 'cash' ? 'cash_physical' : 'cash',
+        cardId: null,
+        billingMonth: monthKey,
+        incomeDestination: dest,
+        loanId: loanObj.id,
+        isLoanExpansion: true,
+        eventualIncomeId: evId,
+        deviceId: CloudVaultService.getDeviceId(),
+        originRole: CloudVaultService.getEffectiveRole(),
+        note: note || `Ampliación (${dest === 'cash' ? 'Efectivo' : 'Banco'})`,
+        timestamp: Date.now(),
+        updatedAt: Date.now()
+      });
+
+      StorageService.save(state);
+      document.getElementById('modal-expand-loan')?.classList.add('hidden');
+      AudioService.playChime('success');
+
+      renderActiveLoansList();
+      renderDashboard();
+      renderRecentExpenses();
+      renderActiveBudget();
+      renderMonthAudit();
+      renderPatrimonio();
+      renderInformes();
+      showToast(`⚡ Ampliación de ${formatCurrency(capitalAdded)} sumada a ${loanObj.entityName}`, '✅');
     }
 
     function openLoanManagerModal(initialTab = 'new') {
@@ -8998,6 +9275,20 @@
       }
 
       document.getElementById('btn-copy-prev-budget')?.addEventListener('click', openBudgetCopyWizard);
+      document.getElementById('btn-close-expand-loan')?.addEventListener('click', () => {
+        document.getElementById('modal-expand-loan')?.classList.add('hidden');
+      });
+      document.getElementById('expand-loan-capital')?.addEventListener('input', (e) => {
+        if (!expandDebtManualOverride) {
+          const dInp = document.getElementById('expand-loan-debt-add');
+          if (dInp) dInp.value = e.target.value;
+        }
+      });
+      document.getElementById('expand-loan-debt-add')?.addEventListener('input', () => {
+        expandDebtManualOverride = true;
+      });
+      document.getElementById('btn-confirm-expand-loan')?.addEventListener('click', executeLoanExpansion);
+
       document.getElementById('btn-close-budget-wizard')?.addEventListener('click', () => {
         document.getElementById('modal-budget-copy-wizard')?.classList.add('hidden');
       });
