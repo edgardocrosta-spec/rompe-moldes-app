@@ -4618,6 +4618,7 @@
 
       const wrapper = document.getElementById('modal-container-select-wrapper');
       const sel = document.getElementById('modal-input-container');
+      if (sel) sel.onchange = null;
 
       if (showContainerSelect && containerOptions) {
         wrapper.classList.remove('hidden');
@@ -8067,6 +8068,72 @@
           const grps = type === 'asset' ? state.patrimonio.activosGroups : state.patrimonio.pasivosGroups;
           const grp = grps[grpIdx];
           if (!grp) return;
+
+          if (type === 'liability' && grp.id === 'tarjetas' && (state.userCards || []).length > 0) {
+            const unlinked = state.userCards.filter(c => !grp.items.some(it => it.cardId === c.id || it.id === ('liab_card_' + c.id)));
+            const linked = state.userCards.filter(c => grp.items.some(it => it.cardId === c.id || it.id === ('liab_card_' + c.id)));
+            const cardOpts = [
+              ...unlinked.map((c, idx) => ({ value: c.id, label: `💳 ${c.name} (sin saldo en Patrimonio)`, selected: idx === 0 })),
+              ...linked.map(c => ({ value: c.id, label: `💳 ${c.name} (ya cargada · sumar saldo)`, selected: unlinked.length === 0 && false })),
+              { value: '__manual__', label: '✏️ Otra tarjeta / Nombre manual', selected: false }
+            ];
+            const firstOpt = cardOpts[0];
+            const firstCardObj = state.userCards.find(c => c.id === firstOpt.value);
+
+            openGenericModal({
+              title: `Vincular o Añadir en ${grp.name}`,
+              showDatePicker: false,
+              showContainerSelect: true,
+              containerSelectLabel: 'Tarjeta configurada:',
+              containerOptions: cardOpts,
+              nameLabel: 'Nombre en Patrimonio:',
+              amountLabel: 'Saldo actual / adeudado ($):',
+              defaultName: firstCardObj ? `💳 ${firstCardObj.name}` : '',
+              defaultAmount: '0',
+              showDelete: false,
+              onSave: (newName, newAmount, selectedCardId) => {
+                const amt = isNaN(Number(newAmount)) ? 0 : Number(newAmount);
+                if (selectedCardId && selectedCardId !== '__manual__') {
+                  const cardObj = state.userCards.find(c => c.id === selectedCardId);
+                  const existing = grp.items.find(it => it.cardId === selectedCardId || it.id === ('liab_card_' + selectedCardId));
+                  if (existing) {
+                    existing.cardId = selectedCardId;
+                    existing.amount = Math.round((Number(existing.amount || 0) + amt) * 100) / 100;
+                    if (newName && newName.trim()) existing.name = newName.trim();
+                    showToast(`Saldo actualizado en ${existing.name}`, '✅');
+                  } else {
+                    grp.items.push({
+                      id: 'liab_card_' + selectedCardId,
+                      cardId: selectedCardId,
+                      name: (newName && newName.trim()) || (cardObj ? `💳 ${cardObj.name}` : 'Tarjeta'),
+                      amount: amt
+                    });
+                    showToast(`Tarjeta vinculada a ${grp.name}`, '✅');
+                  }
+                } else {
+                  grp.items.push({
+                    id: 'it_' + Date.now(),
+                    name: (newName || '').trim(),
+                    amount: amt
+                  });
+                  showToast(`Añadido a ${grp.name}`, '✅');
+                }
+                StorageService.save(state);
+                renderPatrimonio();
+                renderDashboard();
+              }
+            });
+
+            const selEl = document.getElementById('modal-input-container');
+            const nameEl = document.getElementById('modal-input-name');
+            if (selEl && nameEl) {
+              selEl.onchange = () => {
+                const cObj = state.userCards.find(c => c.id === selEl.value);
+                nameEl.value = cObj ? `💳 ${cObj.name}` : '';
+              };
+            }
+            return;
+          }
 
           openGenericModal({
             title: `Nuevo Ítem en ${grp.name}`,
